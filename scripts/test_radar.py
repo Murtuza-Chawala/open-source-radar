@@ -2337,6 +2337,22 @@ class NewIssueRepositoryFilterTests(unittest.TestCase):
         self.assertEqual([entry.args[0].count(": repository(") for entry in github.graphql.call_args_list], [50, 1])
         self.assertIn("skipping 50 new-issue projects", logged.call_args.args[0])
 
+    def test_a_batch_that_comes_back_without_data_is_logged_and_skipped(self):
+        # GraphQL answers a rate limit with HTTP 200, no data and an errors list.
+        found = {"owner/repo": "Python"}
+        github = Mock(spec=radar.GitHub)
+        github.graphql.return_value = {
+            "data": None,
+            "errors": [{"type": "RATE_LIMITED", "message": "API rate limit exceeded"}],
+        }
+
+        with patch.object(radar, "log") as logged:
+            result = radar.check_new_repos(github, found, self.config, self.settings, self.today)
+
+        self.assertEqual(result, {})
+        self.assertIn("skipping 1 new-issue projects", logged.call_args.args[0])
+        self.assertIn("API rate limit exceeded", logged.call_args.args[0])
+
 
 class WiderDiscoverTests(unittest.TestCase):
     """discover() with the extra searches on: results merge, and fetch gets one ranked list."""
