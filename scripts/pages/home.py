@@ -122,8 +122,21 @@ def _date(value: str) -> str:
         return esc(value)
 
 
+def _claimed_lately(issue: dict[str, Any], today: dt.date) -> bool:
+    """True when the pipeline saw a human claim comment in the last 21 days (latest_claim_at, #1067).
+    The home list is curated like the /issues/ start picks, so it skips those too."""
+    claimed = issue.get("latest_claim_at")
+    if not claimed:
+        return False
+    try:
+        return (today - dt.date.fromisoformat(claimed[:10])).days <= FRESH_DAYS
+    except ValueError:
+        return False
+
+
 def fresh_issues(ctx: common.Context, limit: int = FRESH_ISSUES) -> list[dict[str, Any]]:
-    """Recent beginner issues with a quiet thread, one per project, no repeated titles.
+    """Recent beginner issues with a quiet thread, one per project, no repeated titles, and no one
+    who asked to take it in the last 21 days.
 
     Projects with a welcome score come first (most welcoming), then the newest issues.
     """
@@ -136,6 +149,7 @@ def fresh_issues(ctx: common.Context, limit: int = FRESH_ISSUES) -> list[dict[st
         if issue.get("level") == "beginner"
         and issue.get("comments", 0) <= 3
         and (ctx.today - dt.date.fromisoformat(issue["created"][:10])).days <= FRESH_DAYS
+        and not _claimed_lately(issue, ctx.today)
     ]
 
     def score(issue: dict[str, Any]) -> tuple:
