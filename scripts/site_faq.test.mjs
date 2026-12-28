@@ -22,6 +22,18 @@ test("home page FAQ matches its FAQPage structured data", () => {
   );
 });
 
+test("the availability FAQ explains the stricter start picks in both HTML and the English locale", () => {
+  const english = readFileSync(new URL("../site/assets/i18n.js", import.meta.url), "utf8");
+  const answer = index.match(/<dd data-i18n="faq\.unclaimedA">([^<]+)<\/dd>/)?.[1];
+  assert.ok(answer);
+  assert.match(answer, /last two comments/);
+  assert.match(answer, /start picks also skip earlier claims within those 21 days/);
+  assert.match(answer, /period is not fully checked/);
+  assert.match(answer, /at most one issue per owner/);
+  const translated = english.match(/"faq\.unclaimedA": ("[^"]+"),/)?.[1];
+  assert.equal(JSON.parse(translated), answer);
+});
+
 test("the data answer links the data file and its docs in every locale", () => {
   const i18n = i18nSource();
   const answers = [...i18n.matchAll(/"faq\.dataA": "(.*)",$/gm)].map((match) => match[1]);

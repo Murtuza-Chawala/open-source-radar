@@ -270,7 +270,7 @@
   "faq.whatQ": "Apa itu Open Source Radar?",
   "faq.whatA": "Daftar gratis issue ramah pemula dari proyek open source aktif di GitHub, bisa dicari menurut bahasa dan topik, plus panduan langkah demi langkah untuk pull request pertamamu.",
   "faq.unclaimedQ": "Bagaimana kalian menentukan issue belum diambil?",
-  "faq.unclaimedA": "Issue hanya ditampilkan jika belum ada yang ditugaskan, tidak ada pull request terbuka atau sudah di-merge yang tertaut, tidak ada yang meminta mengambilnya lewat komentar dalam 21 hari terakhir, dan tidak dikunci.",
+  "faq.unclaimedA": "Issue tidak boleh dikunci, ditugaskan kepada siapa pun, atau memiliki pull request terbuka atau sudah di-merge yang tertaut. Radar membaca dua komentar terakhir: daftar utama mengecualikan issue jika komentar manusia terbaru dalam 21 hari terakhir berisi permintaan mengambilnya atau konfirmasi permintaan itu. Rekomendasi awal juga mengecualikan permintaan sebelumnya dalam 21 hari tersebut dan percakapan yang periodenya belum diperiksa seluruhnya. Paling banyak satu issue per pemilik.",
   "faq.refreshQ": "Seberapa sering daftar diperbarui?",
   "faq.refreshA": "Dua kali sehari. Setiap proses mencari ulang di GitHub dan membuang issue yang sudah diambil atau ditutup.",
   "faq.claimQ": "Bagaimana cara mengambil issue?",

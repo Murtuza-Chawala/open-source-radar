@@ -270,7 +270,7 @@
   "faq.whatQ": "Open Source Radar nedir?",
   "faq.whatA": "GitHub'daki aktif açık kaynak projelerden yeni başlayanlara uygun issue'ların ücretsiz, dile ve konuya göre aranabilir listesi; ayrıca ilk pull request'in için adım adım bir rehber.",
   "faq.unclaimedQ": "Bir issue'nun alınmadığına nasıl karar veriyorsunuz?",
-  "faq.unclaimedA": "Bir issue yalnızca kimse atanmamışsa, bağlı açık ya da birleştirilmiş bir pull request yoksa, son 21 günde kimse yorumda almak istemediyse ve kilitli değilse listelenir.",
+  "faq.unclaimedA": "Issue kilitli veya atanmış olmamalı ve bağlı açık ya da birleştirilmiş bir pull request bulunmamalıdır. Radar son iki yorumu okur: Son 21 gündeki en son insan yorumu issue’yu alma isteği veya bunun onayıysa ana liste issue’yu dışarıda bırakır. Başlangıç önerileri bu 21 gündeki daha önceki istekleri ve yorumları bu dönem için tamamen incelenmemiş issue’ları da atlar. Her sahipten en fazla bir issue seçilir.",
   "faq.refreshQ": "Liste ne sıklıkla güncelleniyor?",
   "faq.refreshA": "Günde iki kez. Her çalışma GitHub'da yeniden arar ve bu arada alınan ya da kapanan issue'ları çıkarır.",
   "faq.claimQ": "Bir issue'yu nasıl alırım?",

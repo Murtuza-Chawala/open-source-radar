@@ -270,7 +270,7 @@
   "faq.whatQ": "Open Source Radar là gì?",
   "faq.whatA": "Một danh sách miễn phí các issue thân thiện với người mới từ những dự án mã nguồn mở đang hoạt động trên GitHub, tìm được theo ngôn ngữ và chủ đề, kèm hướng dẫn từng bước cho pull request đầu tiên.",
   "faq.unclaimedQ": "Làm sao biết một issue chưa có người nhận?",
-  "faq.unclaimedA": "Issue chỉ được liệt kê khi chưa ai được giao, không có pull request đang mở hoặc đã merge liên kết với nó, không ai xin nhận trong bình luận 21 ngày qua và issue không bị khóa.",
+  "faq.unclaimedA": "Issue không được bị khóa, chưa có người được giao và không liên kết với pull request đang mở hoặc đã merge. Radar đọc hai bình luận cuối: danh sách chính loại issue nếu bình luận mới nhất của con người trong 21 ngày qua có lời xin nhận hoặc xác nhận lời xin nhận đó. Các đề xuất bắt đầu cũng bỏ qua lời xin nhận trước đó trong 21 ngày này và issue có bình luận trong khoảng thời gian đó chưa được kiểm tra đầy đủ. Tối đa một issue cho mỗi chủ sở hữu.",
   "faq.refreshQ": "Danh sách được cập nhật bao lâu một lần?",
   "faq.refreshA": "Hai lần mỗi ngày. Mỗi lần chạy sẽ tìm lại trên GitHub và bỏ các issue đã có người nhận hoặc đã đóng.",
   "faq.claimQ": "Làm sao để nhận một issue?",

@@ -640,6 +640,68 @@ class RecentlyClaimedTests(unittest.TestCase):
         self.assertTrue(radar.issue_is_available(quoted_issue, SINCE, CLAIM_SINCE))
 
 
+class StartClaimHistoryTests(unittest.TestCase):
+    def test_recent_claim_cleared_for_main_list_still_counts_for_start_picks(self):
+        claim = comment("Can I work on this?", createdAt="2026-09-10T00:00:00Z")
+        reply = comment("No need to ask, just open a PR.", createdAt="2026-09-12T00:00:00Z")
+        candidate = issue(comments={"totalCount": 2, "nodes": [claim, reply]})
+        self.assertTrue(radar.issue_is_available(candidate, SINCE, CLAIM_SINCE))
+        self.assertEqual(
+            radar.start_claim_history(candidate, CLAIM_SINCE),
+            {"latest_claim_at": claim["createdAt"], "claim_history_complete": True},
+        )
+
+    def test_old_claim_date_is_preserved(self):
+        claim = comment("Can I work on this?", createdAt="2026-08-31T23:59:59Z")
+        candidate = issue(comments={"totalCount": 1, "nodes": [claim]})
+        self.assertTrue(radar.issue_is_available(candidate, SINCE, CLAIM_SINCE))
+        self.assertEqual(
+            radar.start_claim_history(candidate, CLAIM_SINCE),
+            {"latest_claim_at": claim["createdAt"], "claim_history_complete": True},
+        )
+
+    def test_latest_human_claim_ignores_bots_and_quotes(self):
+        first = comment("Can I work on this?", createdAt="2026-09-01T00:00:00Z")
+        latest = comment("I'll take this", createdAt="2026-09-12T00:00:00Z")
+        bot = comment("Can I work on this?", createdAt="2026-09-13T00:00:00Z", author={"login": "stale[bot]"})
+        quote = comment("Thanks.\n\n> Can I work on this?", createdAt="2026-09-14T00:00:00Z")
+        for nodes, expected in (([first, latest], latest["createdAt"]), ([bot, quote], None)):
+            with self.subTest(nodes=nodes):
+                self.assertEqual(
+                    radar.start_claim_history(issue(comments={"totalCount": 2, "nodes": nodes}), CLAIM_SINCE),
+                    {"latest_claim_at": expected, "claim_history_complete": True},
+                )
+
+    def test_unseen_comments_make_recent_window_uncertain_but_do_not_hide_main_list(self):
+        recent = comment("Thanks for the details", createdAt="2026-09-02T00:00:00Z")
+        reply = comment("PRs welcome", createdAt="2026-09-12T00:00:00Z")
+        candidate = issue(comments={"totalCount": 3, "nodes": [recent, reply]})
+        self.assertTrue(radar.issue_is_available(candidate, SINCE, CLAIM_SINCE))
+        self.assertEqual(
+            radar.start_claim_history(candidate, CLAIM_SINCE),
+            {"latest_claim_at": None, "claim_history_complete": False},
+        )
+
+    def test_older_truncated_history_is_safe_but_exact_cutoff_is_not(self):
+        reply = comment("PRs welcome", createdAt="2026-09-12T00:00:00Z")
+        for oldest, complete in (("2026-08-31T23:59:59Z", True), ("2026-09-01T00:00:00Z", False)):
+            with self.subTest(oldest=oldest):
+                candidate = issue(comments={"totalCount": 3, "nodes": [comment("Thanks", createdAt=oldest), reply]})
+                self.assertEqual(
+                    radar.start_claim_history(candidate, CLAIM_SINCE),
+                    {"latest_claim_at": None, "claim_history_complete": complete},
+                )
+
+    def test_empty_history_and_missing_node(self):
+        old = comment("Thanks", createdAt="2026-08-31T23:59:59Z")
+        for count, nodes, complete in ((0, [], True), (2, [None, comment("Thanks")], False), (3, [old], False)):
+            with self.subTest(count=count, nodes=nodes):
+                self.assertEqual(
+                    radar.start_claim_history(issue(comments={"totalCount": count, "nodes": nodes}), CLAIM_SINCE),
+                    {"latest_claim_at": None, "claim_history_complete": complete},
+                )
+
+
 class BotCommentTests(unittest.TestCase):
     def test_a_bot_account_is_a_bot(self):
         self.assertTrue(radar.is_bot_comment({"author": {"__typename": "Bot", "login": "github-actions"}}))
@@ -2766,12 +2828,33 @@ class ContributingFetchTests(unittest.TestCase):
 
 
 class MaintainerReplyFetchTests(unittest.TestCase):
-    def test_fetch_and_render_preserve_reply_booleans(self):
+    def test_fetch_and_render_preserve_reply_booleans_and_start_claim_history(self):
         comments = [
             {"totalCount": 1, "nodes": [comment("Happy to help", authorAssociation="OWNER")]},
             {"totalCount": 1, "nodes": [comment("I can reproduce it", authorAssociation="NONE")]},
             {"totalCount": 1, "nodes": [comment("No association")]},
             {"totalCount": 0, "nodes": []},
+            {
+                "totalCount": 2,
+                "nodes": [
+                    comment("Can I work on this?", createdAt="2026-10-03T00:00:00Z"),
+                    comment("No need to ask, just open a PR.", createdAt="2026-10-04T00:00:00Z"),
+                ],
+            },
+            {
+                "totalCount": 2,
+                "nodes": [
+                    comment("Can I work on this?", createdAt="2026-09-21T00:00:00Z"),
+                    comment("PRs welcome", createdAt="2026-10-04T00:00:00Z"),
+                ],
+            },
+            {
+                "totalCount": 3,
+                "nodes": [
+                    comment("Thanks", createdAt="2026-10-03T00:00:00Z"),
+                    comment("PRs welcome", createdAt="2026-10-04T00:00:00Z"),
+                ],
+            },
         ]
         graph_issues = [
             issue(
@@ -2779,6 +2862,7 @@ class MaintainerReplyFetchTests(unittest.TestCase):
                 title=f"Task {number}",
                 url=f"https://github.com/owner/repo/issues/{number}",
                 createdAt="2026-09-01T00:00:00Z",
+                updatedAt="2026-10-12T00:00:00Z",
                 labels={"nodes": [{"name": "good first issue"}]},
                 comments=nodes,
             )
@@ -2824,7 +2908,17 @@ class MaintainerReplyFetchTests(unittest.TestCase):
             for payload in (result, radar.read_json(issues_path, None), radar.read_json(site_data_path, None)):
                 self.assertEqual(
                     [item["maintainer_replied"] for item in payload["issues"]],
-                    [True, False, False, False],
+                    [True, False, False, False, False, False, False],
+                )
+                # The main list retains both claims and the uncertain thread; the picker gets metadata.
+                self.assertEqual([item["number"] for item in payload["issues"]], list(range(1, 8)))
+                self.assertEqual(
+                    [item["latest_claim_at"] for item in payload["issues"]],
+                    [None, None, None, None, "2026-10-03T00:00:00Z", "2026-09-21T00:00:00Z", None],
+                )
+                self.assertEqual(
+                    [item["claim_history_complete"] for item in payload["issues"]],
+                    [True, True, True, True, True, True, False],
                 )
 
     def test_fetch_skips_null_issue_nodes(self):

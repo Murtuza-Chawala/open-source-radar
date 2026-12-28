@@ -981,6 +981,36 @@ def recently_claimed(issue: dict[str, Any], claimed_since: dt.datetime) -> bool:
     )
 
 
+def start_claim_history(issue: dict[str, Any], since: dt.datetime) -> dict[str, Any]:
+    """The start picks use a stricter rule than the main list: any recent human claim counts.
+
+    Reuse the existing two-comment query without adding API requests. If earlier comments could
+    fall inside the window, the picker should leave the issue out rather than assume it is free.
+    """
+    comments = issue.get("comments") or {}
+    nodes = comments.get("nodes") or []
+    dated = [node for node in nodes if node and node.get("createdAt")]
+    latest = next(
+        (
+            node["createdAt"]
+            for node in reversed(dated)
+            if not is_bot_comment(node) and CLAIM_PATTERN.search(comment_text(node))
+        ),
+        None,
+    )
+    count = comments.get("totalCount")
+    complete = len(dated) == len(nodes) and (
+        len(nodes) == count
+        or (
+            len(nodes) == 2
+            and isinstance(count, int)
+            and count > len(nodes)
+            and iso_to_datetime(dated[0]["createdAt"]) < since
+        )
+    )
+    return {"latest_claim_at": latest, "claim_history_complete": complete}
+
+
 def issue_is_available(
     issue: dict[str, Any], updated_since: dt.datetime, claimed_since: dt.datetime | None = None
 ) -> bool:
@@ -1481,6 +1511,8 @@ def fetch(github: GitHub, config: dict[str, Any], *, force: bool = False) -> dic
     refresh_before = now_utc() - dt.timedelta(days=config["policy"]["refresh_days"])
     updated_since = now_utc() - dt.timedelta(days=config["issues"]["updated_within_days"])
     claimed_since = now_utc() - dt.timedelta(days=config["issues"].get("claim_within_days", 21))
+    # The five start picks have their own fixed 21-day rule (see site/assets/pick.js).
+    start_claim_since = now_utc() - dt.timedelta(days=21)
     external_since = now_utc() - dt.timedelta(days=config.get("external_contributions", {}).get("window_days", 90))
     labels = config["issues"]["labels"]
     per_repo = config["issues"]["per_repo"]
@@ -1526,6 +1558,7 @@ def fetch(github: GitHub, config: dict[str, Any], *, force: bool = False) -> dic
                         "updated": issue["updatedAt"][:10],
                         "comments": issue["comments"]["totalCount"],
                         "maintainer_replied": has_maintainer_reply(issue),
+                        **start_claim_history(issue, start_claim_since),
                         "closed_pr": "CLOSED" in linked_pr_states(issue),
                     }
                 )

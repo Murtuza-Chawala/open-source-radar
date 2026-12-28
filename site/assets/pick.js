@@ -100,6 +100,17 @@
     return total;
   }
 
+  // A thread can be available in the main list after a later reply clears a claim. Start picks
+  // are more cautious: don't recommend any recent claim or a thread with unchecked recent history.
+  // Older data has no claim metadata; only its comment-free issues are safe picks until a refresh.
+  function startClaimClear(issue, now) {
+    if (issue.claim_history_complete === false) return false;
+    if (issue.claim_history_complete !== true && issue.comments !== 0) return false;
+    if (issue.latest_claim_at == null) return true;
+    const claimed = Date.parse(issue.latest_claim_at);
+    return Number.isFinite(claimed) && claimed < now - 21 * DAY;
+  }
+
   function bestBets(issues, repositories, { language = "", comfort = "new", limit = 5, now = Date.now() } = {}) {
     const scored = [];
     for (const issue of issues) {
@@ -107,15 +118,17 @@
       if (!repo) continue;
       if (language && repo.language !== language) continue;
       if (comfort === "new" && issue.level !== "beginner") continue;
+      if (!startClaimClear(issue, now)) continue;
       scored.push({ issue, value: score(issue, repo, now) });
     }
     scored.sort((a, b) => b.value - a.value || b.issue.created.localeCompare(a.issue.created));
-    // One per project, so five picks are five different places to try.
+    // One per owner, so five picks come from different people or organizations.
     const seen = new Set();
     const picks = [];
     for (const { issue, value } of scored) {
-      if (value <= 0 || seen.has(issue.repo)) continue;
-      seen.add(issue.repo);
+      const owner = issue.repo.split("/")[0].toLowerCase();
+      if (value <= 0 || seen.has(owner)) continue;
+      seen.add(owner);
       picks.push(issue);
       if (picks.length === limit) break;
     }

@@ -63,7 +63,9 @@ The site used to live at `tanbirramim.github.io/open-source-radar`. Old links re
       "created": "2026-08-01",
       "updated": "2026-09-10",
       "comments": 2,
-      "maintainer_replied": true,                 // latest fetched comment is from an owner, member or collaborator
+      "maintainer_replied": true,                 // a fetched comment is from an owner, member or collaborator
+      "latest_claim_at": "2026-09-07T10:00:00Z",  // most recent human claim in the fetched comments, or null
+      "claim_history_complete": true,            // fetched comments cover the last 21 days
       "closed_pr": false                         // a pull request for it was closed without merging
     }
   ]
@@ -72,11 +74,24 @@ The site used to live at `tanbirramim.github.io/open-source-radar`. Old links re
 
 `issues[].maintainer_replied` is `true` when a fetched comment has GitHub's
 `authorAssociation` of `OWNER`, `MEMBER` or `COLLABORATOR`; otherwise it is `false`.
-The query currently fetches only the latest comment on each issue (`comments(last: 1)`),
-so a maintainer reply followed by someone else's comment can be missed. A `false`
+The query fetches only the latest two comments on each issue (`comments(last: 2)`),
+so an older maintainer reply can be missed. A `false`
 value does not mean a maintainer has never replied, and a `true` value does not
 guarantee a future response. Older datasets can omit the field. The site shows a
 **Maintainer replied** hint only when the value is `true`.
+
+`issues[].latest_claim_at` is the UTC timestamp of the latest claim found in those
+two comments, or `null` if none was detected. It uses the same claim phrases, quoted-text
+handling and bot filter as the main list. The main list still lets a later human reply
+clear a claim; the start picks skip any detected claim in the previous 21 days.
+
+`issues[].claim_history_complete` says whether the fetched comments cover the whole
+21-day window at collection time: all comments were fetched, or the oldest fetched
+comment predates the window. If false, an unseen claim could still be recent, so the
+start picks leave the issue out without removing it from the main list. This avoids
+additional API requests. Older datasets can omit both fields; only their comment-free
+issues are eligible for start picks until the next refresh. The start picks show at
+most one issue per repository owner.
 
 `repositories[repo].contributing` is the first detected, nonempty contributing
 guide in the configured lookup order: `CONTRIBUTING.md`,

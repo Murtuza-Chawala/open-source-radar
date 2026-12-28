@@ -270,7 +270,7 @@
   "faq.whatQ": "Czym jest Open Source Radar?",
   "faq.whatA": "Darmową listą zgłoszeń dla początkujących z aktywnych projektów open source na GitHubie, z wyszukiwaniem według języka i tematu, oraz przewodnikiem krok po kroku do pierwszego pull requesta.",
   "faq.unclaimedQ": "Skąd wiecie, że zgłoszenie jest wolne?",
-  "faq.unclaimedA": "Zgłoszenie trafia na listę tylko wtedy, gdy nikt nie jest przypisany, nie ma powiązanego otwartego ani scalonego pull requesta, nikt w ciągu ostatnich 21 dni nie poprosił o nie w komentarzu i nie jest zablokowane.",
+  "faq.unclaimedA": "Zgłoszenie nie może być zablokowane, przypisane do nikogo ani mieć powiązanego otwartego lub scalonego pull requesta. Radar czyta dwa ostatnie komentarze: lista główna wyklucza zgłoszenie, jeśli ostatni komentarz człowieka z ostatnich 21 dni zawiera prośbę o podjęcie zadania lub jej potwierdzenie. Sugestie na start wykluczają także wcześniejsze prośby z tych 21 dni i wątki, których komentarzy z tego okresu nie sprawdzono w całości. Najwyżej jedno zgłoszenie na właściciela.",
   "faq.refreshQ": "Jak często lista jest aktualizowana?",
   "faq.refreshA": "Dwa razy dziennie. Każde uruchomienie ponownie przeszukuje GitHuba i usuwa zgłoszenia, które ktoś w międzyczasie wziął lub zamknięto.",
   "faq.claimQ": "Jak wziąć zgłoszenie?",

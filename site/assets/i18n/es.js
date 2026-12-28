@@ -436,7 +436,7 @@
   "faq.whatQ": "¿Qué es Open Source Radar?",
   "faq.whatA": "Una lista gratuita de issues para principiantes de proyectos open source activos en GitHub, con búsqueda por lenguaje y tema, y una guía paso a paso para tu primer pull request.",
   "faq.unclaimedQ": "¿Cómo decidís que un issue está libre?",
-  "faq.unclaimedA": "Un issue aparece solo si nadie está asignado, no tiene un pull request abierto o fusionado enlazado, nadie pidió tomarlo en un comentario en los últimos 21 días y no está bloqueado.",
+  "faq.unclaimedA": "Un issue no debe estar bloqueado, asignado ni tener un pull request abierto o fusionado enlazado. Radar lee los dos últimos comentarios: la lista principal excluye un issue si el último comentario humano de los últimos 21 días contiene una solicitud para tomarlo o su confirmación. Las recomendaciones iniciales también excluyen solicitudes anteriores dentro de esos 21 días y conversaciones cuyo período no se ha comprobado por completo. Se elige como máximo un issue por propietario.",
   "faq.refreshQ": "¿Cada cuánto se actualiza la lista?",
   "faq.refreshA": "Dos veces al día. Cada ejecución vuelve a buscar en GitHub y quita los issues que alguien tomó o que se cerraron.",
   "faq.claimQ": "¿Cómo tomo un issue?",

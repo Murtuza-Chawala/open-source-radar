@@ -270,7 +270,7 @@
   "faq.whatQ": "Open Source Radar 是什么？",
   "faq.whatA": "一个免费的新手友好 issue 列表，来自 GitHub 上活跃的开源项目，可按语言和主题搜索，另附一份完成第一个 pull request 的分步指南。",
   "faq.unclaimedQ": "怎么判断一个 issue 还没人认领？",
-  "faq.unclaimedA": "只有在没有指派人、没有关联的打开或已合并的 pull request、过去 21 天内没人在评论里申请认领、且未被锁定时，issue 才会被列出。",
+  "faq.unclaimedA": "Issue 必须未锁定、未指派，且没有关联的打开或已合并的 pull request。Radar 读取最后两条评论：如果过去 21 天内最新一条人工评论是认领请求或对该请求的确认，主列表就会排除该 issue。入门推荐还会排除这 21 天内更早的认领请求，以及这段时间的评论未被完整检查的 issue。每位仓库所有者最多推荐一个 issue。",
   "faq.refreshQ": "列表多久更新一次？",
   "faq.refreshA": "每天两次。每次都会重新搜索 GitHub，并移除期间已被认领或关闭的 issue。",
   "faq.claimQ": "怎么认领一个 issue？",

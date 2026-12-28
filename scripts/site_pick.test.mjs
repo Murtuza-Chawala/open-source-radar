@@ -73,7 +73,7 @@ test("documentation issues get a small recommendation boost", () => {
   assert.ok(quietCode > busyDocs);
 });
 
-test("best bets honour language and comfort, and take one issue per project", () => {
+test("best bets honour language and comfort, and take one issue per owner", () => {
   const issues = [
     issue({ repo: "a/one", number: 1 }),
     issue({ repo: "a/one", number: 2 }),
@@ -90,6 +90,37 @@ test("best bets honour language and comfort, and take one issue per project", ()
   assert.deepEqual(picks({ language: "Python", comfort: "some" }), [1, 3, 5]);
   assert.deepEqual(picks({ language: "Rust" }), [4]);
   assert.deepEqual(picks({ limit: 2 }), [1, 4]);
+});
+
+test("best bets choose five distinct owners when more than one repo belongs to the same owner", () => {
+  const issues = [
+    issue({ repo: "org/one", number: 1 }),
+    issue({ repo: "ORG/two", number: 2 }),
+    issue({ repo: "b/one", number: 3 }),
+    issue({ repo: "c/one", number: 4 }),
+    issue({ repo: "d/one", number: 5 }),
+    issue({ repo: "e/one", number: 6 }),
+  ];
+  const repositories = Object.fromEntries(issues.map((item) => [item.repo, repo()]));
+  assert.deepEqual([...bestBets(issues, repositories, { now: NOW })].map((item) => item.number), [1, 3, 4, 5, 6]);
+});
+
+test("start picks exclude recent or uncertain claims, but not expired claims or quiet older data", () => {
+  const issues = [
+    issue({ repo: "a/one", number: 1, comments: 2, latest_claim_at: "2026-11-12T12:00:00Z", claim_history_complete: true }),
+    issue({ repo: "b/one", number: 2, comments: 2, latest_claim_at: "2026-11-01T12:00:00Z", claim_history_complete: true }),
+    issue({ repo: "c/one", number: 3, comments: 2, latest_claim_at: "2026-11-01T11:59:59Z", claim_history_complete: true }),
+    issue({ repo: "d/one", number: 4, comments: 3, latest_claim_at: null, claim_history_complete: false }),
+    issue({ repo: "e/one", number: 5, comments: 2 }),
+    issue({ repo: "f/one", number: 6 }),
+    issue({ repo: "g/one", number: 7, comments: 2, latest_claim_at: null, claim_history_complete: true }),
+  ];
+  const repositories = Object.fromEntries(issues.map((item) => [item.repo, repo()]));
+  const picks = [...bestBets(issues, repositories, { now: NOW })].map((item) => item.number);
+  assert.deepEqual(picks, [6, 3, 7]);
+  // The start-only exclusion does not change the main-list ranking.
+  assert.deepEqual([...issues].sort(byScore(repositories, NOW)).map((item) => item.number).sort(), [1, 2, 3, 4, 5, 6, 7]);
+  assert.equal(score(issues[0], repositories["a/one"], NOW), score(issues[2], repositories["c/one"], NOW));
 });
 
 test("issues that score zero or less are never suggested", () => {

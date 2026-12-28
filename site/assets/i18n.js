@@ -459,7 +459,7 @@
       "faq.whatQ": "What is Open Source Radar?",
       "faq.whatA": "A free list of open, unclaimed issues from active open source projects on GitHub, searchable by language, topic and level. It also has a step-by-step guide to a first pull request, issue picks matched to your GitHub profile, and dates for programs like GSoC and Outreachy.",
       "faq.unclaimedQ": "How do you decide an issue is unclaimed?",
-      "faq.unclaimedA": "An issue is listed only if nobody is assigned, no open or merged pull request is linked to it, nobody asked to take it in a comment in the last 21 days, and it is not locked.",
+      "faq.unclaimedA": "An issue must be unlocked, unassigned and have no linked open or merged pull request. Radar reads the last two comments: the main list excludes a claim or its confirmation in the latest human comment in the last 21 days. The start picks also skip earlier claims within those 21 days and threads where that period is not fully checked, and take at most one issue per owner.",
       "faq.refreshQ": "How often is the list updated?",
       "faq.refreshA": "Twice a day. Each run searches GitHub again and drops issues that were claimed or closed in the meantime.",
       "faq.claimQ": "How do I claim an issue?",
