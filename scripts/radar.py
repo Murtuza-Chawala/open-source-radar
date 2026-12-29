@@ -2759,7 +2759,7 @@ BEGINNER_KIND_NAMES = {
     "translation": "Translation",
     "design": "Design",
     "accessibility": "Accessibility",
-    "tests": "Tests",
+    "tests": "Testing",
 }
 BEGINNER_KIND_MIN = 5
 
@@ -3032,7 +3032,7 @@ def _write_beginner_page(
     docs_count = sum(1 for issue in items if _is_docs_issue(issue))
     docs_live = (
         f"{up}issues/?{urllib.parse.urlencode({**live_params, 'signal': 'docs'})}"
-        if docs_count and live_params
+        if docs_count and live_params and not live_params.get("kind")
         else None
     )
     if rel == "beginner/gsoc/":
@@ -3046,6 +3046,7 @@ def _write_beginner_page(
     else:
         chrome_next = chrome.marker("next", "    ", kind="beginner-language", lang=(live_params or {}).get("language"))
     name = html.escape(label)
+    heading_name = name.lower() if live_params and live_params.get("kind") else name
     issue_word = "issue" if len(items) == 1 else "issues"
     # What people search for first ("python good first issues"), then the live count, which gives every page a
     # unique, current result line. Long names drop the count so the title fits a search result.
@@ -3186,7 +3187,7 @@ def _write_beginner_page(
         f'<a href="{up}beginner/">Beginner issues</a> <span aria-hidden="true">›</span> '
         f'<span aria-current="page">{name}</span></nav>',
         '    <section class="hero">',
-        f"      <h1>Beginner {name} issues</h1>",
+        f"      <h1>Beginner {heading_name} issues</h1>",
         f'      <p class="lede">{len(items)} open, unclaimed {issue_word} labeled for newcomers in {projects} '
         f"active {html.escape(project_label)}"
         + (f", {quiet} with no comments yet" if quiet else "")
