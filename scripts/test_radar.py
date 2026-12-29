@@ -5239,6 +5239,36 @@ if __name__ == "__main__":
 
 
 class SitemapTests(unittest.TestCase):
+    def test_lists_only_written_kind_pages_in_sitemap_and_llms(self):
+        repositories = {"a/b": {"language": "Go", "buckets": []}}
+        issues = [
+            {
+                "repo": "a/b",
+                "level": "beginner",
+                "kind": kind,
+                "created": "2026-11-07",
+                "title": f"{kind} task {number}",
+                "url": f"https://github.com/a/b/issues/{kind}-{number}",
+            }
+            for kind, count in (("docs", 6), ("design", 4))
+            for number in range(count)
+        ]
+        generated = "2026-11-08T10:00:00Z"
+        with tempfile.TemporaryDirectory() as tmp, patch.object(radar, "ROOT", Path(tmp)):
+            kinds = radar.render_kind_pages(repositories, issues, generated)
+            radar.render_sitemap([], generated, kind_slugs=kinds)
+            root = ET.parse(Path(tmp) / "site" / "sitemap.xml").getroot()
+            locs = [el.text for el in root.iter("{http://www.sitemaps.org/schemas/sitemap/0.9}loc")]
+            radar.render_llms_txt({}, {}, radar.headline_numbers(repositories, issues, generated), kind_pages=kinds)
+            for name in ("llms.txt", "llms-full.txt"):
+                text = (Path(tmp) / "site" / name).read_text(encoding="utf-8")
+                self.assertIn("## Beginner issues by kind of work", text)
+                self.assertIn(f"- [Documentation]({radar.SITE_URL}beginner/docs/): 6 beginner issues", text)
+                self.assertNotIn(f"{radar.SITE_URL}beginner/design/", text)
+        self.assertIn(radar.SITE_URL + "beginner/", locs)
+        self.assertIn(radar.SITE_URL + "beginner/docs/", locs)
+        self.assertNotIn(radar.SITE_URL + "beginner/design/", locs)
+
     def test_lists_home_feeds_and_language_searches(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(radar, "ROOT", Path(tmp)):
             radar.render_sitemap(["C++", "Python"], "2026-11-06T10:00:00Z")
@@ -5841,6 +5871,99 @@ class BeginnerAgeHintTests(unittest.TestCase):
 
 
 class BeginnerHubTests(unittest.TestCase):
+    def test_kind_pages_require_five_beginner_issues_and_hub_links_only_written_pages(self):
+        repositories = {"a/b": {"language": "Go", "buckets": []}}
+        issues = [
+            {
+                "repo": "a/b",
+                "level": "beginner",
+                "kind": kind,
+                "created": "2026-11-07",
+                "title": f"{kind} task {number}",
+                "url": f"https://github.com/a/b/issues/{kind}-{number}",
+            }
+            for kind, count in (("docs", 5), ("tests", 6), ("translation", 4), ("code", 6))
+            for number in range(count)
+        ]
+        issues += [{**issues[0], "kind": "translation", "level": "help-wanted", "title": "Not a beginner issue"}]
+        generated = "2026-11-08T10:00:00Z"
+        with tempfile.TemporaryDirectory() as tmp, patch.object(radar, "ROOT", Path(tmp)):
+            beginner = Path(tmp) / "site" / "beginner"
+            kinds = radar.render_kind_pages(repositories, issues, generated)
+            self.assertEqual(kinds, {"docs": 5, "tests": 6})
+            self.assertFalse((beginner / "translation" / "index.html").exists())
+            self.assertFalse((beginner / "code" / "index.html").exists())
+            docs = (beginner / "docs" / "index.html").read_text(encoding="utf-8")
+            self.assertIn("Beginner Documentation issues", docs)
+            self.assertIn('href="../../issues/?kind=docs&amp;level=beginner"', docs)
+            self.assertIn("docs task 4", docs)
+            self.assertNotIn("translation task", docs)
+            self.assertIn('href="../tests/"', docs)
+            self.assertNotIn('href="../translation/"', docs)
+            radar.render_beginner_hub({}, {}, repositories, issues, generated, kind_pages=kinds)
+            hub = (beginner / "index.html").read_text(encoding="utf-8")
+            self.assertIn("Not only code", hub)
+            self.assertIn('<a href="docs/">Documentation <span class="muted">5 issues</span></a>', hub)
+            self.assertIn('<a href="tests/">Tests <span class="muted">6 issues</span></a>', hub)
+            self.assertNotIn('href="translation/"', hub)
+            # When a kind falls below the minimum on a later render its old page disappears.
+            fewer = [issue for issue in issues if issue["title"] != "docs task 4"]
+            kinds = radar.render_kind_pages(repositories, fewer, generated)
+            self.assertEqual(kinds, {"tests": 6})
+            self.assertFalse((beginner / "docs" / "index.html").exists())
+            radar.render_beginner_hub({}, {}, repositories, fewer, generated, kind_pages=kinds)
+            self.assertNotIn('href="docs/"', (beginner / "index.html").read_text(encoding="utf-8"))
+
+    def test_render_connects_written_kind_pages_to_the_hub_sitemap_and_llms(self):
+        repo = "owner/repo"
+        payload = {
+            "generated_at": "2026-11-08T10:00:00Z",
+            "repositories": {
+                repo: {
+                    "url": f"https://github.com/{repo}",
+                    "description": "A tiny fixture",
+                    "stars": 10,
+                    "open_count": 9,
+                    "language": "Go",
+                    "buckets": [],
+                    "policy": {},
+                }
+            },
+            "issues": [
+                {
+                    "repo": repo,
+                    "level": "beginner",
+                    "kind": kind,
+                    "created": "2026-11-07",
+                    "updated": "2026-11-07",
+                    "title": f"{kind} task {number}",
+                    "url": f"https://github.com/{repo}/issues/{number}",
+                    "comments": 0,
+                }
+                for kind, numbers in (("docs", range(1, 6)), ("translation", range(6, 10)))
+                for number in numbers
+            ],
+        }
+        config = {"issues": {"max_per_page": 20}, "languages": {"Go": "go"}, "topics": {}}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data_path = root / "data" / "issues.json"
+            data_path.parent.mkdir()
+            data_path.write_text(json.dumps(payload), encoding="utf-8")
+            site = root / "site"
+            with patch.multiple(radar, ROOT=root, ISSUES_PATH=data_path, SITE_DATA_PATH=site / "data" / "issues.json"):
+                radar.render(config)
+            self.assertTrue((site / "beginner" / "docs" / "index.html").is_file())
+            self.assertFalse((site / "beginner" / "translation" / "index.html").exists())
+            hub = (site / "beginner" / "index.html").read_text(encoding="utf-8")
+            sitemap = (site / "sitemap.xml").read_text(encoding="utf-8")
+            llms = (site / "llms.txt").read_text(encoding="utf-8")
+            self.assertIn('href="docs/"', hub)
+            self.assertNotIn('href="translation/"', hub)
+            for text in (sitemap, llms):
+                self.assertIn(f"{radar.SITE_URL}beginner/docs/", text)
+                self.assertNotIn(f"{radar.SITE_URL}beginner/translation/", text)
+
     def test_empty_beginner_page_is_not_written(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(radar, "ROOT", Path(tmp)):
             written = radar._write_beginner_page("beginner/go/", "Go", [], None, None, "2026-11-08T10:00:00Z")
