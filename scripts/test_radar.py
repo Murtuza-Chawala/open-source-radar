@@ -5878,6 +5878,7 @@ class BeginnerHubTests(unittest.TestCase):
                 "repo": "a/b",
                 "level": "beginner",
                 "kind": kind,
+                "labels": ["documentation"] if kind == "docs" else [],
                 "created": "2026-11-07",
                 "title": f"{kind} task {number}",
                 "url": f"https://github.com/a/b/issues/{kind}-{number}",
@@ -5894,7 +5895,11 @@ class BeginnerHubTests(unittest.TestCase):
             self.assertFalse((beginner / "translation" / "index.html").exists())
             self.assertFalse((beginner / "code" / "index.html").exists())
             docs = (beginner / "docs" / "index.html").read_text(encoding="utf-8")
-            self.assertIn("Beginner Documentation issues", docs)
+            self.assertIn("Beginner documentation issues", docs)
+            self.assertNotIn("signal=docs", docs)
+            tests = (beginner / "tests" / "index.html").read_text(encoding="utf-8")
+            self.assertIn("Beginner testing issues", tests)
+            self.assertIn("Testing good first issues", tests)
             self.assertIn('href="../../issues/?kind=docs&amp;level=beginner"', docs)
             self.assertIn("docs task 4", docs)
             self.assertNotIn("translation task", docs)
@@ -5904,7 +5909,7 @@ class BeginnerHubTests(unittest.TestCase):
             hub = (beginner / "index.html").read_text(encoding="utf-8")
             self.assertIn("Not only code", hub)
             self.assertIn('<a href="docs/">Documentation <span class="muted">5 issues</span></a>', hub)
-            self.assertIn('<a href="tests/">Tests <span class="muted">6 issues</span></a>', hub)
+            self.assertIn('<a href="tests/">Testing <span class="muted">6 issues</span></a>', hub)
             self.assertNotIn('href="translation/"', hub)
             # When a kind falls below the minimum on a later render its old page disappears.
             fewer = [issue for issue in issues if issue["title"] != "docs task 4"]
@@ -5913,6 +5918,31 @@ class BeginnerHubTests(unittest.TestCase):
             self.assertFalse((beginner / "docs" / "index.html").exists())
             radar.render_beginner_hub({}, {}, repositories, fewer, generated, kind_pages=kinds)
             self.assertNotIn('href="docs/"', (beginner / "index.html").read_text(encoding="utf-8"))
+
+    def test_kind_heading_and_docs_link_do_not_change_language_or_topic_pages(self):
+        issues = [
+            {
+                "repo": "a/b",
+                "level": "beginner",
+                "kind": "translation",
+                "labels": ["translation", "documentation"],
+                "created": "2026-11-07",
+                "title": "Translate the guide",
+                "url": "https://github.com/a/b/issues/1",
+            }
+        ]
+        cases = (
+            ("beginner/translation/", "Translation", {"kind": "translation"}, "translation", False),
+            ("beginner/go/", "Go", {"language": "go"}, "Go", True),
+            ("beginner/topic/web/", "Web", {"topic": "web"}, "Web", True),
+        )
+        with tempfile.TemporaryDirectory() as tmp, patch.object(radar, "ROOT", Path(tmp)):
+            for rel, label, params, heading, docs_link in cases:
+                with self.subTest(rel=rel):
+                    radar._write_beginner_page(rel, label, issues, params, None, "2026-11-08T10:00:00Z")
+                    page = (Path(tmp) / "site" / rel / "index.html").read_text(encoding="utf-8")
+                    self.assertIn(f"<h1>Beginner {heading} issues</h1>", page)
+                    self.assertEqual("signal=docs" in page, docs_link)
 
     def test_render_connects_written_kind_pages_to_the_hub_sitemap_and_llms(self):
         repo = "owner/repo"
