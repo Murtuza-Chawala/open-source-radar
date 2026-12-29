@@ -2474,6 +2474,7 @@ def render(config: dict[str, Any]) -> None:
     topic_page_slugs = render_topic_pages(
         {slug: config["topics"][slug]["title"] for slug in feed_topic_slugs}, repositories, issues, generated_at
     )
+    kind_pages = render_kind_pages(repositories, issues, generated_at)
     # Programs first: the GSoC page and the beginner hub link to /programs/ when it exists.
     programs = render_programs(generated_at)
     gsoc_count = render_gsoc_page(
@@ -2489,6 +2490,7 @@ def render(config: dict[str, Any]) -> None:
         generated_at,
         gsoc_count=gsoc_count,
         programs=programs,
+        kind_pages=kind_pages,
     )
     stats = render_stats_page(repositories, issues, generated_at, headline)
     stats_months = render_stats_archive() if stats else {}
@@ -2515,6 +2517,7 @@ def render(config: dict[str, Any]) -> None:
         generated_at,
         page_slugs,
         topic_page_slugs,
+        kind_slugs=kind_pages,
         gsoc=bool(gsoc_count),
         stats=stats,
         stats_months=stats_months,
@@ -2532,6 +2535,7 @@ def render(config: dict[str, Any]) -> None:
         stats=stats,
         language_counts=language_counts,
         topic_counts=topic_counts,
+        kind_pages=kind_pages,
         programs=programs,
         welcoming=ranked > 0,
         discovery=config.get("discovery"),
@@ -2746,6 +2750,47 @@ def render_topic_pages(
             project_pages=with_page,
         ):
             written.append(slug)
+    return written
+
+
+# Keep the same non-code kinds and labels as the issue list's kind filter.
+BEGINNER_KIND_NAMES = {
+    "docs": "Documentation",
+    "translation": "Translation",
+    "design": "Design",
+    "accessibility": "Accessibility",
+    "tests": "Tests",
+}
+BEGINNER_KIND_MIN = 5
+
+
+def render_kind_pages(repositories: dict[str, Any], issues: list[dict[str, Any]], generated_at: str) -> dict[str, int]:
+    """Write a page for each non-code kind with enough beginner issues; return written counts."""
+    beginner = free_beginner_issues(repositories, issues)
+    pages = {kind: [issue for issue in beginner if issue.get("kind") == kind] for kind in BEGINNER_KIND_NAMES}
+    eligible = {kind: items for kind, items in pages.items() if len(items) >= BEGINNER_KIND_MIN}
+    with_page = project_page_names(repositories, issues)
+    stars = {name: repo["stars"] for name, repo in repositories.items() if "stars" in repo}
+    siblings = [(f"{BEGINNER_KIND_NAMES[kind]} ({len(items)})", kind) for kind, items in eligible.items()]
+    written = {}
+    for kind, items in pages.items():
+        rel = f"beginner/{kind}/"
+        if kind not in eligible:
+            # An earlier render may have had enough issues; don't leave a stale kind page.
+            (ROOT / "site" / rel / "index.html").unlink(missing_ok=True)
+            continue
+        if _write_beginner_page(
+            rel,
+            BEGINNER_KIND_NAMES[kind],
+            items,
+            {"kind": kind, "level": "beginner"},
+            None,
+            generated_at,
+            ("Other kinds of work", [(name, slug) for name, slug in siblings if slug != kind]),
+            stars=stars,
+            project_pages=with_page,
+        ):
+            written[kind] = len(items)
     return written
 
 
@@ -2996,6 +3041,8 @@ def _write_beginner_page(
         chrome_next = chrome.marker(
             "next", "    ", kind="beginner-topic", slug=rel.split("/")[2], docs="yes" if docs_count else None
         )
+    elif live_params and live_params.get("kind"):
+        chrome_next = chrome.marker("next", "    ", kind="beginner-hub")
     else:
         chrome_next = chrome.marker("next", "    ", kind="beginner-language", lang=(live_params or {}).get("language"))
     name = html.escape(label)
@@ -3004,13 +3051,15 @@ def _write_beginner_page(
     # unique, current result line. Long names drop the count so the title fits a search result.
     title = beginner_page_title(name, len(items))
     project_word = "project" if projects == 1 else "projects"
+    # A kind describes the work rather than the project itself.
+    project_label = project_word if live_params and live_params.get("kind") else f"{label} {project_word}"
     # Issues opened in the last week get a "new" tag, so returning visitors spot what changed.
     generated = dt.datetime.fromisoformat(generated_at.replace("Z", "+00:00"))
     fresh = sum(scope.opened_in_last(scope.age_days(issue["created"], generated.date()), 7) for issue in items)
     # Nobody has replied yet, so these are the least likely to be taken already.
     quiet = sum(not issue.get("comments") for issue in items)
     description = html.escape(
-        f"{len(items)} open, unclaimed good first {issue_word} from {projects} active {label} {project_word}. "
+        f"{len(items)} open, unclaimed good first {issue_word} from {projects} active {project_label}. "
         "Updated twice a day.",
         quote=True,
     )
@@ -3139,7 +3188,7 @@ def _write_beginner_page(
         '    <section class="hero">',
         f"      <h1>Beginner {name} issues</h1>",
         f'      <p class="lede">{len(items)} open, unclaimed {issue_word} labeled for newcomers in {projects} '
-        f"active {name} {project_word}"
+        f"active {html.escape(project_label)}"
         + (f", {quiet} with no comments yet" if quiet else "")
         + (f", {fresh} opened in the last 7 days" if fresh else "")
         + f". Updated {updated_time(generated_at)}.</p>",
@@ -3265,13 +3314,14 @@ def render_beginner_hub(
     *,
     gsoc_count: int = 0,
     programs: bool = False,
+    kind_pages: dict[str, int] | None = None,
 ) -> None:
-    """Write site/beginner/index.html: one crawlable page linking every language and topic page.
+    """Write site/beginner/index.html: one crawlable page linking language, topic and kind pages.
 
     ``languages`` and ``topics`` map the slugs of pages that were written to their display names.
     The home page footer links here, so search engines reach every landing page in two hops.
     """
-    if not languages and not topics and not gsoc_count:
+    if not languages and not topics and not gsoc_count and not kind_pages:
         return
     beginner = free_beginner_issues(repositories, issues)
     numbers = headline_numbers(repositories, issues, generated_at)
@@ -3296,10 +3346,13 @@ def render_beginner_hub(
         (f"topic/{slug}/", title, topic_counts[slug])
         for slug, title in sorted(topics.items(), key=lambda kv: kv[1].lower())
     ]
+    kind_entries = [(f"{slug}/", BEGINNER_KIND_NAMES[slug], count) for slug, count in (kind_pages or {}).items()]
     url = f"{SITE_URL}beginner/"
     title = f"Good first issues by language: {len(beginner):,} unclaimed"
     description = (
-        f"Open, unclaimed beginner issues in {len(languages)} languages and {len(topics)} topics, updated twice a day."
+        f"Open, unclaimed beginner issues in {len(languages)} languages and {len(topics)} topics"
+        + (f", including {len(kind_entries)} non-code kinds" if kind_entries else "")
+        + ", updated twice a day."
     )
     # The answer first, for a reader or an assistant asking "where do I find good first issues?".
     top = sorted(language_entries, key=lambda entry: (-entry[2], entry[1].lower()))[:3]
@@ -3325,10 +3378,10 @@ def render_beginner_hub(
         "breadcrumb": page_common.breadcrumb_list([("Open Source Radar", SITE_URL), ("Beginner issues", url)]),
         "mainEntity": {
             "@type": "ItemList",
-            "numberOfItems": len(language_entries) + len(topic_entries),
+            "numberOfItems": len(language_entries) + len(topic_entries) + len(kind_entries),
             "itemListElement": [
                 {"@type": "ListItem", "position": n, "url": f"{url}{href}", "name": f"{label} good first issues"}
-                for n, (href, label, _) in enumerate([*language_entries, *topic_entries], 1)
+                for n, (href, label, _) in enumerate([*language_entries, *topic_entries, *kind_entries], 1)
             ],
         },
     }
@@ -3407,6 +3460,14 @@ def render_beginner_hub(
             section_heading("topics", "By topic"),
             "    <ul>",
             *links(topic_entries),
+            "    </ul>",
+        ]
+
+    if kind_entries:
+        page += [
+            section_heading("kinds", "Not only code"),
+            "    <ul>",
+            *links(kind_entries),
             "    </ul>",
         ]
 
@@ -5618,6 +5679,7 @@ def render_sitemap(
     page_slugs: Iterable[str] = (),
     topic_slugs: Iterable[str] = (),
     *,
+    kind_slugs: Iterable[str] = (),
     gsoc: bool = False,
     stats: bool = False,
     stats_months: dict[str, str] | None = None,
@@ -5646,10 +5708,11 @@ def render_sitemap(
     )
     urls = [(loc, lastmod) for loc in pages]
     urls += [(f"{SITE_URL}{slug}/", lastmod) for slug in hub_pages]
-    if page_slugs or topic_slugs or gsoc:
+    if page_slugs or topic_slugs or kind_slugs or gsoc:
         urls.append((f"{SITE_URL}beginner/", lastmod))
     urls += [(f"{SITE_URL}beginner/{slug}/", lastmod) for slug in page_slugs]
     urls += [(f"{SITE_URL}beginner/topic/{slug}/", lastmod) for slug in topic_slugs]
+    urls += [(f"{SITE_URL}beginner/{slug}/", lastmod) for slug in kind_slugs]
     if gsoc:
         urls.append((f"{SITE_URL}beginner/gsoc/", lastmod))
     if programs:
@@ -5688,6 +5751,7 @@ def render_llms_txt(
     stats: bool = False,
     language_counts: dict[str, int] | None = None,
     topic_counts: dict[str, int] | None = None,
+    kind_pages: dict[str, int] | None = None,
     programs: bool = False,
     welcoming: bool = False,
     discovery: dict[str, Any] | None = None,
@@ -5910,6 +5974,12 @@ def render_llms_txt(
                 topic_counts.get(slug) if topic_counts is not None else None,
             )
             for slug, title in sorted(topic_pages.items(), key=lambda item: item[1].lower())
+        ]
+    if kind_pages:
+        lines += ["", "## Beginner issues by kind of work", ""]
+        lines += [
+            format_page_link(f"{SITE_URL}beginner/{slug}/", BEGINNER_KIND_NAMES[slug], count)
+            for slug, count in kind_pages.items()
         ]
     lines += [
         "",
