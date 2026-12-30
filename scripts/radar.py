@@ -3575,7 +3575,13 @@ def stats_returning_projects(repositories: dict[str, Any]) -> list[dict[str, Any
                 "median_time_to_merge_hours": ext.get("median_time_to_merge_hours"),
             }
         )
-    rows.sort(key=lambda row: (-row["returning_authors"], row["repo"].lower()))
+    rows.sort(
+        key=lambda row: (
+            -row["returning_authors"],
+            -row["returning_authors"] / row["outside_authors"],
+            row["repo"].lower(),
+        )
+    )
     return rows[:STATS_RETURNING_LIMIT]
 
 
@@ -3595,6 +3601,7 @@ def render_returning_projects_table(rows: list[dict[str, Any]]) -> list[str]:
         section_heading("returning-projects", "Projects where outside contributors come back"),
         f"    <p>Projects with at least {STATS_MIN_EXTERNAL_PRS} PRs from outside the team in the last 90 days, "
         "sorted by the number of outside authors with at least two merged PRs in that sample. "
+        "Ties go to a higher share of returning authors, then project name. "
         "The outside authors column counts those with at least one merged PR.</p>",
         '    <div class="table-scroll"><table>',
         "      <tr><th>Project</th><th>Language</th><th>Returning / outside authors</th>"

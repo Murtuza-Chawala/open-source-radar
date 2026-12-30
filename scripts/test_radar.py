@@ -5753,6 +5753,30 @@ class StatsPageTests(unittest.TestCase):
         self.assertNotIn("no/regulars", section)
         self.assertNotIn("rank/repo-04", section)
 
+    def test_returning_projects_break_ties_by_share_then_name(self):
+        repositories = {
+            name: {
+                "language": "Python",
+                "external_prs": {
+                    "created_in_window": 100,
+                    "returning_authors": returning,
+                    "outside_authors": outside,
+                    "median_time_to_merge_hours": 24.0,
+                },
+            }
+            for name, returning, outside in [
+                ("a/lower-share", 14, 31),
+                ("z/higher-share", 14, 18),
+                ("y/same-share", 14, 18),
+                ("m/more-authors", 15, 40),
+                ("b/all-returned", 13, 13),
+            ]
+        }
+        self.assertEqual(
+            [row["repo"] for row in radar.stats_returning_projects(repositories)],
+            ["m/more-authors", "y/same-share", "z/higher-share", "a/lower-share", "b/all-returned"],
+        )
+
     def test_no_page_without_beginner_issues(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(radar, "ROOT", Path(tmp)):
             self.assertFalse(radar.render_stats_page({}, [], "2026-11-08T10:00:00Z"))
