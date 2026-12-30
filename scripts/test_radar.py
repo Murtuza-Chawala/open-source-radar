@@ -5698,6 +5698,61 @@ class StatsPageTests(unittest.TestCase):
         )
         self.assertEqual([p["repo"] for p in snapshot["welcoming_projects"]], ["a/b", "e/f", "g/h"])
 
+    def test_returns_top_twenty_projects_with_repeat_contributors(self):
+        ext = {
+            "created_in_window": 100,
+            "merge_rate": 0.9,
+            "median_time_to_merge_hours": 30.0,
+            "outside_authors": 25,
+        }
+        repositories = {
+            f"rank/repo-{i:02}": {
+                "language": "Go",
+                "external_prs": {**ext, "returning_authors": i},
+            }
+            for i in range(1, 23)
+        }
+        repositories.update(
+            {
+                "below/minimum": {
+                    "language": "Rust",
+                    "external_prs": {**ext, "returning_authors": 3, "outside_authors": 5, "created_in_window": 9},
+                },
+                "old/data": {"language": "C", "external_prs": ext},
+                "no/regulars": {"language": "Python", "external_prs": {**ext, "returning_authors": 0}},
+                "tie/alpha": {
+                    "language": None,
+                    "external_prs": {**ext, "returning_authors": 22, "median_time_to_merge_hours": 0.5},
+                },
+                "tie/beta": {
+                    "language": "Rust",
+                    "external_prs": {**ext, "returning_authors": 22, "median_time_to_merge_hours": 96},
+                },
+            }
+        )
+        # The stats can help someone with a few PRs even when a project has no free beginner issue.
+        issues = [{"repo": "rank/repo-01", "level": "beginner", "created": "2026-11-01"}]
+        with tempfile.TemporaryDirectory() as tmp, patch.object(radar, "ROOT", Path(tmp)):
+            self.assertTrue(radar.render_stats_page(repositories, issues, "2026-11-08T10:00:00Z"))
+            page = (Path(tmp) / "site" / "stats" / "index.html").read_text(encoding="utf-8")
+            snapshot = json.loads((Path(tmp) / "site" / "stats" / "stats.json").read_text(encoding="utf-8"))
+
+        self.assertLess(page.index('id="welcoming-projects"'), page.index('id="returning-projects"'))
+        section = page.split('id="returning-projects"', 1)[1].split("</table>", 1)[0]
+        self.assertIn('href="#returning-projects"', section)
+        self.assertIn("<th>Language</th><th>Returning / outside authors</th><th>Median time to merge</th>", section)
+        self.assertEqual(section.count("<tr>"), 21)
+        self.assertIn("<td>Go</td><td>22 / 25</td><td>30 h</td>", section)
+        self.assertIn("<td>Other</td><td>22 / 25</td><td>under 1 h</td>", section)
+        self.assertIn("<td>Rust</td><td>22 / 25</td><td>4 days</td>", section)
+        order = [row["repo"] for row in snapshot["returning_projects"]]
+        self.assertEqual(order[:3], ["rank/repo-22", "tie/alpha", "tie/beta"])
+        self.assertEqual(order[3:], [f"rank/repo-{i:02}" for i in range(21, 4, -1)])
+        self.assertNotIn("below/minimum", section)
+        self.assertNotIn("old/data", section)
+        self.assertNotIn("no/regulars", section)
+        self.assertNotIn("rank/repo-04", section)
+
     def test_no_page_without_beginner_issues(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(radar, "ROOT", Path(tmp)):
             self.assertFalse(radar.render_stats_page({}, [], "2026-11-08T10:00:00Z"))
@@ -6875,6 +6930,60 @@ class StatsSnapshotTests(unittest.TestCase):
             [{"language": "Python", "issues": 3, "median_age_days": 30, "opened_last_30_days": 2}],
         )
         self.assertEqual(snapshot["maintainer_replied_share"], 0.333)
+
+    def test_returning_contributor_rows_saved_and_rendered_from_monthly_snapshot(self):
+        ext = {
+            "created_in_window": 10,
+            "merge_rate": 0.8,
+            "outside_authors": 4,
+            "returning_authors": 3,
+            "median_time_to_merge_hours": 16.0,
+        }
+        repositories = {
+            "example/project": {"language": "Python", "external_prs": ext},
+            "below/minimum": {
+                "language": "Go",
+                "external_prs": {**ext, "created_in_window": 9, "returning_authors": 4},
+            },
+            "old/data": {
+                "language": "Rust",
+                "external_prs": {"created_in_window": 90, "median_time_to_merge_hours": 0.5},
+            },
+        }
+        issues = [{"repo": "example/project", "level": "beginner", "created": "2026-10-01"}]
+        expected = [
+            {
+                "repo": "example/project",
+                "language": "Python",
+                "external_prs": 10,
+                "returning_authors": 3,
+                "outside_authors": 4,
+                "median_time_to_merge_hours": 16.0,
+            }
+        ]
+        with tempfile.TemporaryDirectory() as tmp, patch.object(radar, "ROOT", Path(tmp)):
+            self.assertTrue(radar.render_stats_page(repositories, issues, "2026-10-03T10:00:00Z"))
+            old_path = Path(tmp) / radar.STATS_ARCHIVE_DIR / "2026-10.json"
+            old_snapshot = json.loads(old_path.read_text(encoding="utf-8"))
+            # Backwards compatibility: this field did not exist in older snapshots.
+            old_snapshot.pop("returning_projects", None)
+            old_path.write_text(json.dumps(old_snapshot), encoding="utf-8")
+
+            self.assertTrue(radar.render_stats_page(repositories, issues, "2026-11-03T10:00:00Z"))
+            latest = json.loads((Path(tmp) / "site" / "stats" / "stats.json").read_text(encoding="utf-8"))
+            saved = json.loads((Path(tmp) / radar.STATS_ARCHIVE_DIR / "2026-11.json").read_text(encoding="utf-8"))
+            ext["returning_authors"] = 1
+            self.assertTrue(radar.render_stats_page(repositories, issues, "2026-11-20T10:00:00Z"))
+            radar.render_stats_archive()
+            older_page = (Path(tmp) / "site" / "stats" / "2026-10" / "index.html").read_text(encoding="utf-8")
+            new_page = (Path(tmp) / "site" / "stats" / "2026-11" / "index.html").read_text(encoding="utf-8")
+
+        self.assertEqual(latest["returning_projects"], expected)
+        self.assertEqual(saved["returning_projects"], expected)
+        self.assertNotIn('id="returning-projects"', older_page)
+        self.assertIn('id="returning-projects"', new_page)
+        self.assertIn("<td>Python</td><td>3 / 4</td><td>16 h</td>", new_page)
+        self.assertNotIn("<td>1 / 4</td>", new_page)
 
     def test_render_counts_day_thirty_as_recent(self):
         # Ages 29, 30 and 31 days on 2026-11-24, so the top-level count goes through render_stats_page too.

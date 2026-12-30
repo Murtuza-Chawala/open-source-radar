@@ -3551,6 +3551,65 @@ def render_beginner_hub(
 STATS_MIN_EXTERNAL_PRS = 10
 STATS_TABLE_LIMIT = 15
 
+STATS_RETURNING_LIMIT = 20
+
+
+def stats_returning_projects(repositories: dict[str, Any]) -> list[dict[str, Any]]:
+    """Rank projects by repeat outside contributors who had PRs merged in the measured window."""
+    rows = []
+    for name, repo in repositories.items():
+        ext = repo.get("external_prs") or {}
+        if (
+            (ext.get("created_in_window") or 0) < STATS_MIN_EXTERNAL_PRS
+            or not ext.get("returning_authors")
+            or not ext.get("outside_authors")
+        ):
+            continue
+        rows.append(
+            {
+                "repo": name,
+                "language": repo.get("language") or "Other",
+                "external_prs": ext["created_in_window"],
+                "returning_authors": ext["returning_authors"],
+                "outside_authors": ext["outside_authors"],
+                "median_time_to_merge_hours": ext.get("median_time_to_merge_hours"),
+            }
+        )
+    rows.sort(key=lambda row: (-row["returning_authors"], row["repo"].lower()))
+    return rows[:STATS_RETURNING_LIMIT]
+
+
+def stats_hours(value: float | None) -> str:
+    if value is None:
+        return "Not known"
+    if value < 1:
+        return "under 1 h"
+    return f"{value:.0f} h" if value < 48 else f"{value / 24:.0f} days"
+
+
+def render_returning_projects_table(rows: list[dict[str, Any]]) -> list[str]:
+    """Render the same stored ranking for the live page and monthly archive."""
+    if not rows:
+        return []
+    page = [
+        section_heading("returning-projects", "Projects where outside contributors come back"),
+        f"    <p>Projects with at least {STATS_MIN_EXTERNAL_PRS} PRs from outside the team in the last 90 days, "
+        "sorted by the number of outside authors with at least two merged PRs in that sample. "
+        "The outside authors column counts those with at least one merged PR.</p>",
+        '    <div class="table-scroll"><table>',
+        "      <tr><th>Project</th><th>Language</th><th>Returning / outside authors</th>"
+        "<th>Median time to merge</th></tr>",
+    ]
+    for row in rows:
+        page.append(
+            f"      <tr><td>{repo_link(row['repo'])}</td>"
+            f"<td>{html.escape(row['language'])}</td>"
+            f"<td>{row['returning_authors']} / {row['outside_authors']}</td>"
+            f"<td>{stats_hours(row['median_time_to_merge_hours'])}</td></tr>"
+        )
+    page.append("    </table></div>")
+    return page
+
 
 def issues_dataset(generated_at: str) -> dict[str, Any]:
     """Radar's data as a schema.org Dataset (on /stats/), so dataset search and assistants see who made it.
@@ -3640,11 +3699,6 @@ def render_stats_page(
 
     def cell(text: Any) -> str:
         return f"<td>{html.escape(str(text))}</td>"
-
-    def hours(value: float) -> str:
-        if value < 1:
-            return "under 1 h"
-        return f"{value:.0f} h" if value < 48 else f"{value / 24:.0f} days"
 
     url = f"{SITE_URL}stats/"
     month = today.strftime("%B %Y")
@@ -3760,13 +3814,25 @@ def render_stats_page(
             page.append(
                 f"      <tr><td>{link}</td>"
                 + cell(f"{round(100 * ext['merge_rate'])}% of {ext['created_in_window']}")
-                + cell(hours(ext["median_time_to_merge_hours"]))
+                + cell(stats_hours(ext["median_time_to_merge_hours"]))
                 + cell(count)
                 + "</tr>"
             )
         page.append("    </table></div>")
+    returning = stats_returning_projects(repositories)
+    page += render_returning_projects_table(returning)
     snapshot = build_stats_snapshot(
-        generated_at, url, beginner, beginner_counts, by_language, median_age, fresh, replied, languages, welcoming
+        generated_at,
+        url,
+        beginner,
+        beginner_counts,
+        by_language,
+        median_age,
+        fresh,
+        replied,
+        languages,
+        welcoming,
+        returning,
     )
     archive = save_stats_snapshot(snapshot)
     if archive:
@@ -3819,6 +3885,7 @@ def build_stats_snapshot(
     replied: int,
     languages: list[tuple[str, list[int]]],
     welcoming: list[tuple[str, int, dict[str, Any]]],
+    returning: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """The numbers behind /stats/, as written to stats.json and the monthly archive."""
     return {
@@ -3849,6 +3916,7 @@ def build_stats_snapshot(
             }
             for name, count, ext in welcoming
         ],
+        "returning_projects": returning or [],
     }
 
 
@@ -4560,6 +4628,7 @@ def render_stats_archive() -> dict[str, str]:
                     + "</tr>"
                 )
             page.append("    </table></div>")
+        page += render_returning_projects_table(snap.get("returning_projects", []))
         page += [
             f'    <p class="muted">Raw numbers: <a href="https://github.com/TanbirRamim/open-source-radar/blob/main/'
             f'data/stats/{month}.json">data/stats/{month}.json</a></p>',
